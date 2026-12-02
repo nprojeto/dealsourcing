@@ -51,10 +51,10 @@ const sum = computed(() => items.value.reduce((a, r) => ({ min: a.min + Number(r
     </div>
     <div class="table-wrap">
       <table class="table">
-        <thead><tr><th>Data</th><th>Provedor</th><th>Clientes</th><th>ARPU</th><th>Penalização</th><th>Valor estimado</th><th>Status</th></tr></thead>
+        <thead><tr><th>Data</th><th>Provedor</th><th>Clientes</th><th>ARPU</th><th>Penalização</th><th>Valor estimado</th><th>Formalizado</th><th>Status</th></tr></thead>
         <tbody>
-          <tr v-if="loading && !items.length"><td colspan="7" class="empty"><span class="spinner" /></td></tr>
-          <tr v-else-if="!items.length"><td colspan="7" class="empty">Nenhuma simulação encontrada.</td></tr>
+          <tr v-if="loading && !items.length"><td colspan="8" class="empty"><span class="spinner" /></td></tr>
+          <tr v-else-if="!items.length"><td colspan="8" class="empty">Nenhuma simulação encontrada.</td></tr>
           <tr v-for="r in items" :key="r.id" class="clickable" @click="navigateTo(`/crm/provedores?id=${r.isp_id}`)">
             <td class="nowrap">{{ fmtDateTime(r.created_at) }}</td>
             <td><div class="t-strong">{{ r.isp?.trade_name }}</div><div class="small muted">{{ r.isp?.city }}/{{ r.isp?.state }} · {{ REGION_LABEL[r.region] }}</div></td>
@@ -62,6 +62,10 @@ const sum = computed(() => items.value.reduce((a, r) => ({ min: a.min + Number(r
             <td class="nowrap">{{ fmtBRL(r.arpu) }}</td>
             <td>{{ fmtPct(r.result?.total_penalty) }}<div class="small muted">v{{ r.result?.parameter_version }}</div></td>
             <td class="nowrap"><strong class="money">{{ fmtBRLShort(r.result?.value_min) }} – {{ fmtBRLShort(r.result?.value_max) }}</strong></td>
+            <td class="nowrap">
+              <template v-if="r.formalized_at || r.status === 'interest_formalized'"><span class="badge success">Sim</span><div v-if="r.formalized_at" class="small muted">{{ fmtDateTime(r.formalized_at) }}</div></template>
+              <span v-else class="badge">Não</span>
+            </td>
             <td><span class="badge" :class="SIM_STATUS_TONE[r.status]">{{ SIM_STATUS_LABEL[r.status] }}</span></td>
           </tr>
         </tbody>
