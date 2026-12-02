@@ -191,16 +191,17 @@ const chips = computed(() => [
     <!-- TABELA -->
     <div v-else-if="view === 'tabela'" class="table-wrap">
       <table class="table">
-        <thead><tr><th>Oportunidade</th><th>Etapa</th><th>Responsável</th><th>Prioridade</th><th>Próximo passo</th><th>Última atividade</th><th>Valor estimado</th></tr></thead>
+        <thead><tr><th>Oportunidade</th><th>Etapa</th><th>Responsável</th><th>Prioridade</th><th>Próximo passo</th><th>Observações</th><th>Última atividade</th><th>Valor estimado</th></tr></thead>
         <tbody>
-          <tr v-if="loading && !items.length"><td colspan="7" class="empty"><span class="spinner" /></td></tr>
-          <tr v-else-if="!items.length"><td colspan="7" class="empty">Nenhuma oportunidade com estes filtros.</td></tr>
+          <tr v-if="loading && !items.length"><td colspan="8" class="empty"><span class="spinner" /></td></tr>
+          <tr v-else-if="!items.length"><td colspan="8" class="empty">Nenhuma oportunidade com estes filtros.</td></tr>
           <tr v-for="o in items" :key="o.id" class="clickable" tabindex="0" @click="openOpp(o.id)" @keydown.enter="openOpp(o.id)">
             <td><div class="t-strong">{{ o.name }}</div><div class="small muted">{{ o.city ? `${o.city}/${o.state}` : '—' }} · {{ ORIGIN_LABEL[o.origin] }}</div></td>
             <td class="nowrap">{{ o.stage?.name }}<div class="small muted">há {{ o.days_in_stage }} d</div></td>
             <td class="nowrap">{{ o.assignee?.full_name ?? '—' }}<div v-if="o.in_queue" class="small"><span class="badge warning">Na fila</span></div></td>
             <td><span class="badge" :class="PRIORITY_TONE[o.priority]">{{ PRIORITY_LABEL[o.priority] }}</span></td>
             <td class="small">{{ o.next_step ?? '—' }}<div v-if="o.due_at" :class="o.overdue ? 'late-txt' : 'muted'">{{ fmtDue(o.due_at) }}</div></td>
+            <td class="small obs-cell"><div v-if="o.notes?.trim()" class="obs" :title="o.notes">{{ o.notes }}</div><span v-else class="muted">—</span></td>
             <td class="nowrap small" :class="{ 'idle-txt': o.stale }">{{ fmtRelative(o.last_activity_at) }}</td>
             <td class="nowrap"><strong v-if="o.value_min !== null" class="money">{{ fmtBRLShort(o.value_min) }} – {{ fmtBRLShort(o.value_max) }}</strong><span v-else class="muted">—</span></td>
           </tr>
@@ -334,4 +335,6 @@ const chips = computed(() => [
 .idle-txt { color: var(--warning); font-weight: 600; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--blue); font: 700 .92rem var(--font-body); cursor: pointer; text-align: left; }
 .xs-sel { min-height: 36px; padding: .3rem 2rem .3rem .6rem; font-size: .85rem; min-width: 170px; }
+.obs-cell { min-width: 200px; max-width: 320px; }
+.obs { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; color: var(--ink-2); line-height: 1.4; }
 </style>
