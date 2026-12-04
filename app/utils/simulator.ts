@@ -56,6 +56,7 @@ export function stageNumbers(stages: { key: string; position: number; active?: b
 export interface OppItem {
   id: string; isp_id: string | null; stage_key: string; priority: string; origin: string; in_queue: boolean
   name: string; city: string | null; state: string | null; value_min: number | null; value_max: number | null; client_base: number | null
+  est_min?: number | null; est_max?: number | null; est_avg?: number | null; est_region?: string | null
   assigned_to: string | null; created_by: string | null; referral_owner_id: string | null
   assignee: { id: string; full_name: string } | null; referrer: { full_name: string } | null; creator: { full_name: string } | null
   stage: { key: string; name: string; is_won: boolean; is_lost: boolean } | null

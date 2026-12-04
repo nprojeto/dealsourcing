@@ -174,6 +174,9 @@ const chips = computed(() => [
             <div class="k1"><strong>{{ o.name }}</strong><span v-if="o.priority === 'alta'" class="badge danger plain">Alta</span></div>
             <div class="small muted">{{ o.city ? `${o.city}/${o.state}` : 'Local não informado' }}<template v-if="o.client_base"> · {{ fmtInt(o.client_base) }} clientes</template></div>
             <div v-if="o.value_min !== null" class="money small">{{ fmtBRLShort(o.value_min) }} – {{ fmtBRLShort(o.value_max) }}</div>
+            <div v-else-if="o.est_avg" class="est small" :title="`Estimativa pelas regras do simulador: ${fmtInt(o.client_base ?? 0)} assinantes × valor por cliente da região ${o.est_region}, sem penalizações (o provedor ainda não respondeu o questionário). Faixa: ${fmtBRLShort(o.est_min ?? 0)} – ${fmtBRLShort(o.est_max ?? 0)}.`">
+              <span class="est-l">Valor médio estimado</span> <strong>≈ {{ fmtBRLShort(o.est_avg) }}</strong>
+            </div>
             <div v-if="o.next_step" class="step small"><AppIcon name="arrow-right" :size="12" /> {{ o.next_step }}</div>
             <div class="k3">
               <span class="avatar xs" :title="o.assignee?.full_name ?? 'Sem responsável'">{{ o.assignee ? initials(o.assignee.full_name) : '—' }}</span>
@@ -337,4 +340,6 @@ const chips = computed(() => [
 .xs-sel { min-height: 36px; padding: .3rem 2rem .3rem .6rem; font-size: .85rem; min-width: 170px; }
 .obs-cell { min-width: 200px; max-width: 320px; }
 .obs { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; color: var(--ink-2); line-height: 1.4; }
+.kcard .est { color: var(--navy); }
+.kcard .est .est-l { color: var(--muted); }
 </style>
