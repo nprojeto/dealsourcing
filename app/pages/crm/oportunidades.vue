@@ -30,14 +30,26 @@ async function loadMeta() {
   ])
   stages.value = s.items; assignees.value = a.items
 }
+// ----- substatus (só indica em que pé está o contato; não muda a etapa) -----
+interface Substatus { key: string; label: string; color: string }
+const substatuses = ref<Substatus[]>([])
+const subColor = (k?: string | null) => substatuses.value.find((x) => x.key === k)?.color ?? 'none'
+const subSaving = ref('')
+async function setSubstatus(o: OppItem, v: string) {
+  const old = o.substatus ?? null
+  o.substatus = v || null; subSaving.value = o.id
+  try { await api.patch(`/crm/opportunities/${o.id}`, { substatus: v }) }
+  catch (e) { o.substatus = old; toast.error(errorMessage(e)) } finally { subSaving.value = '' }
+}
+
 async function load() {
   loading.value = true
   try {
     const status = view.value === 'kanban' ? (showClosed.value ? 'all' : 'open') : view.value === 'fila' ? 'open' : f.status
-    const r = await api.get<{ items: OppItem[]; summary: Summary }>('/crm/opportunities', {
+    const r = await api.get<{ items: OppItem[]; summary: Summary; substatuses?: Substatus[] }>('/crm/opportunities', {
       ...f, status, alert: view.value === 'fila' ? 'queue' : f.alert,
     })
-    items.value = r.items; summary.value = r.summary
+    items.value = r.items; summary.value = r.summary; substatuses.value = r.substatuses ?? []
     for (const o of r.items) if (quick[o.id] === undefined) quick[o.id] = ''
   } catch (e) { toast.error(errorMessage(e)) } finally { loading.value = false }
 }
@@ -194,13 +206,20 @@ const chips = computed(() => [
     <!-- TABELA -->
     <div v-else-if="view === 'tabela'" class="table-wrap">
       <table class="table">
-        <thead><tr><th>Oportunidade</th><th>Etapa</th><th>Responsável</th><th>Prioridade</th><th>Próximo passo</th><th>Observações</th><th>Última atividade</th><th>Valor estimado</th></tr></thead>
+        <thead><tr><th>Oportunidade</th><th>Etapa</th><th>Substatus</th><th>Responsável</th><th>Prioridade</th><th>Próximo passo</th><th>Observações</th><th>Última atividade</th><th>Valor estimado</th></tr></thead>
         <tbody>
-          <tr v-if="loading && !items.length"><td colspan="8" class="empty"><span class="spinner" /></td></tr>
-          <tr v-else-if="!items.length"><td colspan="8" class="empty">Nenhuma oportunidade com estes filtros.</td></tr>
+          <tr v-if="loading && !items.length"><td colspan="9" class="empty"><span class="spinner" /></td></tr>
+          <tr v-else-if="!items.length"><td colspan="9" class="empty">Nenhuma oportunidade com estes filtros.</td></tr>
           <tr v-for="o in items" :key="o.id" class="clickable" tabindex="0" @click="openOpp(o.id)" @keydown.enter="openOpp(o.id)">
             <td><div class="t-strong">{{ o.name }}</div><div class="small muted">{{ o.city ? `${o.city}/${o.state}` : '—' }} · {{ ORIGIN_LABEL[o.origin] }}</div></td>
             <td class="nowrap">{{ o.stage?.name }}<div class="small muted">há {{ o.days_in_stage }} d</div></td>
+            <td class="nowrap" @click.stop @keydown.enter.stop>
+              <select class="subsel" :class="`sub-${subColor(o.substatus)}`" :value="o.substatus ?? ''" :disabled="!canEdit(o) || subSaving === o.id"
+                :title="canEdit(o) ? 'Substatus do contato' : 'Só o responsável ou a gestão alteram'" aria-label="Substatus do contato" @change="setSubstatus(o, ($event.target as HTMLSelectElement).value)">
+                <option value="">— Selecionar —</option>
+                <option v-for="s in substatuses" :key="s.key" :value="s.key">{{ s.label }}</option>
+              </select>
+            </td>
             <td class="nowrap">{{ o.assignee?.full_name ?? '—' }}<div v-if="o.in_queue" class="small"><span class="badge warning">Na fila</span></div></td>
             <td><span class="badge" :class="PRIORITY_TONE[o.priority]">{{ PRIORITY_LABEL[o.priority] }}</span></td>
             <td class="small">{{ o.next_step ?? '—' }}<div v-if="o.due_at" :class="o.overdue ? 'late-txt' : 'muted'">{{ fmtDue(o.due_at) }}</div></td>
@@ -342,4 +361,14 @@ const chips = computed(() => [
 .obs { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; color: var(--ink-2); line-height: 1.4; }
 .kcard .est { color: var(--navy); }
 .kcard .est .est-l { color: var(--muted); }
+.subsel { appearance: none; -webkit-appearance: none; border: 1px solid var(--line); border-radius: 999px; padding: .3rem 1.7rem .3rem .75rem; font: 700 .74rem/1.2 inherit; text-transform: uppercase; letter-spacing: .02em; cursor: pointer; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23667' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") no-repeat right .6rem center; color: var(--muted); min-width: 150px; }
+.subsel:disabled { cursor: default; opacity: .9; }
+.subsel option { text-transform: none; color: #111; background: #fff; font-weight: 500; }
+.subsel.sub-green { background-color: #1e7e46; color: #fff; border-color: transparent; }
+.subsel.sub-red { background-color: #b3261e; color: #fff; border-color: transparent; }
+.subsel.sub-purple { background-color: #6b3fa0; color: #fff; border-color: transparent; }
+.subsel.sub-blue { background-color: #1f5fbf; color: #fff; border-color: transparent; }
+.subsel.sub-orange { background-color: #c26a00; color: #fff; border-color: transparent; }
+.subsel.sub-gray { background-color: #6b7280; color: #fff; border-color: transparent; }
+.subsel[class*='sub-']:not(.sub-none) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23fff' stroke-width='1.6' fill='none'/%3E%3C/svg%3E"); }
 </style>
