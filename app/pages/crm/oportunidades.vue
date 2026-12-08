@@ -206,14 +206,14 @@ const chips = computed(() => [
     <!-- TABELA -->
     <div v-else-if="view === 'tabela'" class="table-wrap">
       <table class="table">
-        <thead><tr><th>Oportunidade</th><th>Etapa</th><th>Substatus</th><th>Responsável</th><th>Prioridade</th><th>Próximo passo</th><th>Observações</th><th>Última atividade</th><th>Valor estimado</th></tr></thead>
+        <thead><tr><th>Oportunidade</th><th>Etapa</th><th v-if="substatuses.length">Substatus</th><th>Responsável</th><th>Prioridade</th><th>Próximo passo</th><th>Observações</th><th>Última atividade</th><th>Valor estimado</th></tr></thead>
         <tbody>
-          <tr v-if="loading && !items.length"><td colspan="9" class="empty"><span class="spinner" /></td></tr>
-          <tr v-else-if="!items.length"><td colspan="9" class="empty">Nenhuma oportunidade com estes filtros.</td></tr>
+          <tr v-if="loading && !items.length"><td :colspan="substatuses.length ? 9 : 8" class="empty"><span class="spinner" /></td></tr>
+          <tr v-else-if="!items.length"><td :colspan="substatuses.length ? 9 : 8" class="empty">Nenhuma oportunidade com estes filtros.</td></tr>
           <tr v-for="o in items" :key="o.id" class="clickable" tabindex="0" @click="openOpp(o.id)" @keydown.enter="openOpp(o.id)">
             <td><div class="t-strong">{{ o.name }}</div><div class="small muted">{{ o.city ? `${o.city}/${o.state}` : '—' }} · {{ ORIGIN_LABEL[o.origin] }}</div></td>
             <td class="nowrap">{{ o.stage?.name }}<div class="small muted">há {{ o.days_in_stage }} d</div></td>
-            <td class="nowrap" @click.stop @keydown.enter.stop>
+            <td v-if="substatuses.length" class="nowrap" @click.stop @keydown.enter.stop>
               <select class="subsel" :class="`sub-${subColor(o.substatus)}`" :value="o.substatus ?? ''" :disabled="!canEdit(o) || subSaving === o.id"
                 :title="canEdit(o) ? 'Substatus do contato' : 'Só o responsável ou a gestão alteram'" aria-label="Substatus do contato" @change="setSubstatus(o, ($event.target as HTMLSelectElement).value)">
                 <option value="">— Selecionar —</option>
