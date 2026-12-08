@@ -42,14 +42,71 @@ async function setSubstatus(o: OppItem, v: string) {
   catch (e) { o.substatus = old; toast.error(errorMessage(e)) } finally { subSaving.value = '' }
 }
 
+// ----- ordem pessoal das linhas na Tabela (arrastar e soltar; não mexe no Kanban) -----
+const tableOrder = ref<string[] | null>(null)
+const rows = computed(() => {
+  const ord = tableOrder.value
+  if (!ord?.length) return items.value
+  const pos = new Map(ord.map((id, i) => [id, i]))
+  const novos = items.value.filter((o) => !pos.has(o.id))
+  const ordenados = items.value.filter((o) => pos.has(o.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!)
+  return [...novos, ...ordenados]
+})
+const dragRow = ref<string | null>(null)
+const overRow = ref<string | null>(null)
+async function saveOrder(visible: string[]) {
+  const vis = new Set(visible)
+  const next = [...visible, ...(tableOrder.value ?? []).filter((id) => !vis.has(id))]
+  const old = tableOrder.value
+  tableOrder.value = next
+  try { await api.put('/crm/table-order', { ids: next }) }
+  catch (e) { tableOrder.value = old; toast.error(errorMessage(e)) }
+}
+function dropRow(target: OppItem) {
+  const from = dragRow.value; dragRow.value = null; overRow.value = null
+  if (!from || from === target.id) return
+  const ids = rows.value.map((o) => o.id).filter((id) => id !== from)
+  ids.splice(ids.indexOf(target.id) + (rows.value.findIndex((o) => o.id === from) < rows.value.findIndex((o) => o.id === target.id) ? 1 : 0), 0, from)
+  saveOrder(ids)
+}
+function moveRow(o: OppItem, dir: -1 | 1) {
+  const ids = rows.value.map((x) => x.id); const i = ids.indexOf(o.id); const j = i + dir
+  if (j < 0 || j >= ids.length) return
+  ids.splice(i, 1); ids.splice(j, 0, o.id); saveOrder(ids)
+}
+async function resetOrder() {
+  const old = tableOrder.value; tableOrder.value = []
+  try { await api.put('/crm/table-order', { ids: [] }); toast.success('Ordem padrão restaurada.') }
+  catch (e) { tableOrder.value = old; toast.error(errorMessage(e)) }
+}
+
+// ----- editar observações direto na tabela -----
+const obsEdit = ref<string | null>(null)
+const obsText = ref('')
+const obsSaving = ref(false)
+function startObs(o: OppItem) {
+  if (!canEdit(o)) return
+  obsEdit.value = o.id; obsText.value = o.notes ?? ''
+  nextTick(() => (document.getElementById(`obs-${o.id}`) as HTMLTextAreaElement | null)?.focus())
+}
+async function saveObs(o: OppItem) {
+  if (obsEdit.value !== o.id || obsSaving.value) return
+  const v = obsText.value.trim()
+  if (v === (o.notes ?? '').trim()) { obsEdit.value = null; return }
+  obsSaving.value = true
+  try { await api.patch(`/crm/opportunities/${o.id}`, { notes: v }); o.notes = v || null; obsEdit.value = null; toast.success('Observação salva.') }
+  catch (e) { toast.error(errorMessage(e)) } finally { obsSaving.value = false }
+}
+
 async function load() {
   loading.value = true
   try {
     const status = view.value === 'kanban' ? (showClosed.value ? 'all' : 'open') : view.value === 'fila' ? 'open' : f.status
-    const r = await api.get<{ items: OppItem[]; summary: Summary; substatuses?: Substatus[] }>('/crm/opportunities', {
+    const r = await api.get<{ items: OppItem[]; summary: Summary; substatuses?: Substatus[]; table_order?: string[] }>('/crm/opportunities', {
       ...f, status, alert: view.value === 'fila' ? 'queue' : f.alert,
     })
     items.value = r.items; summary.value = r.summary; substatuses.value = r.substatuses ?? []
+    tableOrder.value = Array.isArray(r.table_order) ? r.table_order : null
     for (const o of r.items) if (quick[o.id] === undefined) quick[o.id] = ''
   } catch (e) { toast.error(errorMessage(e)) } finally { loading.value = false }
 }
@@ -168,6 +225,7 @@ const chips = computed(() => [
       <select v-if="view === 'tabela'" v-model="f.status" class="select sm" aria-label="Situação">
         <option value="open">Em aberto</option><option value="won">Concluídas</option><option value="lost">Perdidas</option><option value="all">Todas</option>
       </select>
+      <button v-if="view === 'tabela' && tableOrder?.length" class="btn btn-ghost btn-sm" title="Volta à ordem automática (mais recentes primeiro)" @click="resetOrder">Ordem padrão</button>
       <label v-if="view === 'kanban'" class="switch"><input v-model="showClosed" type="checkbox"><span class="track" /><span class="small">Mostrar encerradas</span></label>
     </div>
 
@@ -206,11 +264,14 @@ const chips = computed(() => [
     <!-- TABELA -->
     <div v-else-if="view === 'tabela'" class="table-wrap">
       <table class="table">
-        <thead><tr><th>Oportunidade</th><th>Etapa</th><th v-if="substatuses.length">Substatus</th><th>Responsável</th><th>Prioridade</th><th>Próximo passo</th><th>Observações</th><th>Última atividade</th><th>Valor estimado</th></tr></thead>
+        <thead><tr><th v-if="tableOrder" class="grip-h" title="Arraste as linhas para ordenar" /><th>Oportunidade</th><th>Etapa</th><th v-if="substatuses.length">Substatus</th><th>Responsável</th><th>Prioridade</th><th>Próximo passo</th><th>Observações</th><th>Última atividade</th><th>Valor estimado</th></tr></thead>
         <tbody>
-          <tr v-if="loading && !items.length"><td :colspan="substatuses.length ? 9 : 8" class="empty"><span class="spinner" /></td></tr>
-          <tr v-else-if="!items.length"><td :colspan="substatuses.length ? 9 : 8" class="empty">Nenhuma oportunidade com estes filtros.</td></tr>
-          <tr v-for="o in items" :key="o.id" class="clickable" tabindex="0" @click="openOpp(o.id)" @keydown.enter="openOpp(o.id)">
+          <tr v-if="loading && !items.length"><td :colspan="(substatuses.length ? 9 : 8) + (tableOrder ? 1 : 0)" class="empty"><span class="spinner" /></td></tr>
+          <tr v-else-if="!items.length"><td :colspan="(substatuses.length ? 9 : 8) + (tableOrder ? 1 : 0)" class="empty">Nenhuma oportunidade com estes filtros.</td></tr>
+          <tr v-for="o in rows" :key="o.id" class="clickable" :class="{ 'row-drag': dragRow === o.id, 'row-over': overRow === o.id && dragRow !== o.id }" tabindex="0"
+            :draggable="!!tableOrder && obsEdit !== o.id" @dragstart="dragRow = o.id" @dragend="dragRow = null; overRow = null" @dragover.prevent="overRow = o.id" @drop.prevent="dropRow(o)"
+            @click="openOpp(o.id)" @keydown.enter="openOpp(o.id)" @keydown.alt.up.prevent="moveRow(o, -1)" @keydown.alt.down.prevent="moveRow(o, 1)">
+            <td v-if="tableOrder" class="grip" title="Arraste para mudar a posição (ou Alt + ↑/↓)" @click.stop><span aria-hidden="true">⋮⋮</span></td>
             <td><div class="t-strong">{{ o.name }}</div><div class="small muted">{{ o.city ? `${o.city}/${o.state}` : '—' }} · {{ ORIGIN_LABEL[o.origin] }}</div></td>
             <td class="nowrap">{{ o.stage?.name }}<div class="small muted">há {{ o.days_in_stage }} d</div></td>
             <td v-if="substatuses.length" class="nowrap" @click.stop @keydown.enter.stop>
@@ -223,7 +284,17 @@ const chips = computed(() => [
             <td class="nowrap">{{ o.assignee?.full_name ?? '—' }}<div v-if="o.in_queue" class="small"><span class="badge warning">Na fila</span></div></td>
             <td><span class="badge" :class="PRIORITY_TONE[o.priority]">{{ PRIORITY_LABEL[o.priority] }}</span></td>
             <td class="small">{{ o.next_step ?? '—' }}<div v-if="o.due_at" :class="o.overdue ? 'late-txt' : 'muted'">{{ fmtDue(o.due_at) }}</div></td>
-            <td class="small obs-cell"><div v-if="o.notes?.trim()" class="obs" :title="o.notes">{{ o.notes }}</div><span v-else class="muted">—</span></td>
+            <td class="small obs-cell" @click.stop @keydown.enter.stop>
+              <template v-if="obsEdit === o.id">
+                <textarea :id="`obs-${o.id}`" v-model="obsText" class="input obs-in" rows="3" maxlength="4000" :disabled="obsSaving"
+                  @keydown.esc.prevent="obsEdit = null" @keydown.ctrl.enter.prevent="saveObs(o)" @keydown.meta.enter.prevent="saveObs(o)" @blur="saveObs(o)" />
+                <div class="muted obs-hint">Clique fora para salvar · Esc cancela</div>
+              </template>
+              <button v-else-if="canEdit(o)" type="button" class="obs-btn" title="Clique para editar a observação" @click="startObs(o)">
+                <span v-if="o.notes?.trim()" class="obs">{{ o.notes }}</span><span v-else class="muted">+ Adicionar observação</span>
+              </button>
+              <template v-else><div v-if="o.notes?.trim()" class="obs" :title="o.notes">{{ o.notes }}</div><span v-else class="muted">—</span></template>
+            </td>
             <td class="nowrap small" :class="{ 'idle-txt': o.stale }">{{ fmtRelative(o.last_activity_at) }}</td>
             <td class="nowrap"><strong v-if="o.value_min !== null" class="money">{{ fmtBRLShort(o.value_min) }} – {{ fmtBRLShort(o.value_max) }}</strong><span v-else class="muted">—</span></td>
           </tr>
@@ -371,4 +442,13 @@ const chips = computed(() => [
 .subsel.sub-orange { background-color: #c26a00; color: #fff; border-color: transparent; }
 .subsel.sub-gray { background-color: #6b7280; color: #fff; border-color: transparent; }
 .subsel[class*='sub-']:not(.sub-none) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23fff' stroke-width='1.6' fill='none'/%3E%3C/svg%3E"); }
+.grip-h { width: 28px; padding: 0 !important; }
+.grip { width: 28px; padding: 0 .2rem !important; cursor: grab; color: var(--muted); text-align: center; letter-spacing: -2px; user-select: none; font-weight: 700; }
+.grip:active { cursor: grabbing; }
+tr.row-drag { opacity: .45; }
+tr.row-over td { box-shadow: inset 0 2px 0 var(--blue); }
+.obs-btn { all: unset; display: block; width: 100%; cursor: text; border-radius: 6px; padding: .2rem .3rem; margin: -.2rem -.3rem; box-sizing: border-box; }
+.obs-btn:hover, .obs-btn:focus-visible { background: var(--bg); outline: 1px dashed var(--line-strong); }
+.obs-in { width: 100%; min-width: 220px; font-size: .85rem; resize: vertical; }
+.obs-hint { font-size: .7rem; margin-top: .15rem; }
 </style>
